@@ -16,6 +16,10 @@ export async function registerUser(name, email, password) {
     throw new Error('Campos obrigatórios');
   }
 
+  if (typeof name !== 'string' || !name.trim()) {
+    throw new Error('Nome inválido');
+  }
+
   if (users.find(u => u.email === email)) {
     throw new Error('Email já cadastrado');
   }
