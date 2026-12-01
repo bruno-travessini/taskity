@@ -37,7 +37,8 @@ export async function loginUser(email, password) {
     throw new Error('Campos obrigatórios');
   }
 
-  const user = users.find(u => u.email === email);
+  const emailNormalizado = String(email).trim().toLowerCase();
+  const user = users.find(u => u.email.toLowerCase() === emailNormalizado);
 
   if (!user || user.password !== hashPassword(password)) {
     throw new Error('Credenciais inválidas');
