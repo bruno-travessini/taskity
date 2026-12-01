@@ -1,10 +1,9 @@
 name: Ambientes - Validacao e Aprovacao
 
 # Demonstra ambientes protegidos. Nao realiza deploy real.
+# Execucao apenas manual: o caminho automatico ate production agora e o cd.yml.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 
 permissions:
   contents: read

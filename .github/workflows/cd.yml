@@ -1,0 +1,81 @@
+name: CD - Release Taskify
+run-name: "CD - ${{ github.event.head_commit.message }}"
+
+# Baseline continua: cada merge na main com feat ou fix gera tag SemVer e Release,
+# somente depois da aprovacao no Environment production.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: producao
+  cancel-in-progress: false
+
+jobs:
+  versao:
+    name: Calcular versao
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.calc.outputs.tag }}
+      liberar: ${{ steps.calc.outputs.liberar }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Calcular proxima versao (Conventional Commits)
+        id: calc
+        env:
+          HEAD_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          TITULO=$(printf '%s' "$HEAD_MSG" | head -n1)
+          if [[ "$TITULO" =~ ^feat(\([^\)]*\))?!?: ]]; then BUMP=minor
+          elif [[ "$TITULO" =~ ^fix(\([^\)]*\))?!?: ]]; then BUMP=patch
+          else BUMP=none; fi
+          ULTIMA=$(git tag --list 'v*' --sort=-v:refname | head -n1)
+          [ -z "$ULTIMA" ] && ULTIMA=v1.0.0
+          IFS=. read -r MA MI PA <<< "${ULTIMA#v}"
+          case "$BUMP" in
+            minor) MI=$((MI+1)); PA=0 ;;
+            patch) PA=$((PA+1)) ;;
+          esac
+          echo "Commit: $TITULO | ultima tag: $ULTIMA | incremento: $BUMP"
+          if [ "$BUMP" = none ]; then
+            echo "liberar=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "liberar=true" >> "$GITHUB_OUTPUT"
+            echo "tag=v$MA.$MI.$PA" >> "$GITHUB_OUTPUT"
+          fi
+
+  testes:
+    name: Testes da baseline
+    needs: versao
+    if: needs.versao.outputs.liberar == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:run
+
+  release:
+    name: Release em production
+    needs: [versao, testes]
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publicar tag e Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.versao.outputs.tag }}
+        run: |
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes --latest
+          echo "Release $TAG publicada a partir de $GITHUB_SHA (deploy simulado)."

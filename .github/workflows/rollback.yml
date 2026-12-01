@@ -1,0 +1,56 @@
+name: Rollback
+run-name: "Rollback para ${{ inputs.tag }}"
+
+# Reimplanta uma Release existente e a marca como Latest.
+# Nao altera o historico da main.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag da Release a reimplantar (ex.: v1.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: producao
+  cancel-in-progress: false
+
+jobs:
+  verificar:
+    name: Verificar tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferir se a Release existe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag invalida: $TAG"; exit 1; }
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY"
+
+  rollback:
+    name: Reimplantar em production
+    needs: verificar
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:run
+      - name: Reimplantar e marcar como Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          echo "Reimplantando $TAG em production (deploy simulado)."
+          gh release edit "$TAG" --latest --repo "$GITHUB_REPOSITORY"
