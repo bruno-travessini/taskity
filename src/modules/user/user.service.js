@@ -33,6 +33,10 @@ export async function registerUser(name, email, password) {
 }
 
 export async function loginUser(email, password) {
+  if (!email || !password) {
+    throw new Error('Campos obrigatórios');
+  }
+
   const user = users.find(u => u.email === email);
 
   if (!user || user.password !== hashPassword(password)) {
